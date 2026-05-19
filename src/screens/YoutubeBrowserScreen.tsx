@@ -41,7 +41,12 @@ const YOUTUBE_URL = 'https://m.youtube.com';
 
 const INJECTION_SCRIPT = `
 (function() {
-  var lastVideoId = '';
+  var activeVideoId = null;
+  var extractedVideoId = '';
+  var exhaustedVideoId = '';
+  var pendingAttempt = null;
+  var retryCount = 0;
+  var retryDelays = [0, 250, 500, 1000, 1500, 2500, 4000];
   
   function getVideoIdFromUrl() {
     // m.youtube.com format: /watch?v=...
@@ -49,10 +54,33 @@ const INJECTION_SCRIPT = `
     return match ? match[1] : null;
   }
 
-  function extractFromPlayerResponse() {
+  function clearPendingAttempt() {
+    if (pendingAttempt) {
+      clearTimeout(pendingAttempt);
+      pendingAttempt = null;
+    }
+  }
+
+  function resetForVideo(videoId) {
+    if (activeVideoId !== videoId) {
+      clearPendingAttempt();
+      activeVideoId = videoId;
+      retryCount = 0;
+      exhaustedVideoId = '';
+    }
+  }
+
+  function resetWhenNotOnVideo() {
+    clearPendingAttempt();
+    activeVideoId = null;
+    extractedVideoId = '';
+    exhaustedVideoId = '';
+    retryCount = 0;
+  }
+
+  function extractFromPlayerResponse(videoId) {
     try {
-      var videoId = getVideoIdFromUrl();
-      if (!videoId || videoId === lastVideoId) return;
+      if (!videoId || videoId === extractedVideoId) return true;
 
       // 1. Check for ytInitialPlayerResponse (global variable on mobile web)
       var playerResponse = window.ytInitialPlayerResponse;
@@ -65,7 +93,10 @@ const INJECTION_SCRIPT = `
          }
       }
 
-      if (!playerResponse || !playerResponse.streamingData) return;
+      if (!playerResponse || !playerResponse.streamingData) return false;
+
+      var responseVideoId = playerResponse.videoDetails && playerResponse.videoDetails.videoId;
+      if (responseVideoId && responseVideoId !== videoId) return false;
 
       var streamingData = playerResponse.streamingData;
       var formats = (streamingData.adaptiveFormats || []).concat(streamingData.formats || []);
@@ -91,7 +122,8 @@ const INJECTION_SCRIPT = `
             });
             var bestAudio = audioFormats[0];
             
-            lastVideoId = videoId;
+            extractedVideoId = videoId;
+            retryCount = 0;
             var videoDetails = playerResponse.videoDetails || {};
             
             window.ReactNativeWebView.postMessage(JSON.stringify({
@@ -105,12 +137,13 @@ const INJECTION_SCRIPT = `
                 lengthSeconds: parseInt(videoDetails.lengthSeconds || '0'),
                 thumbnail: 'https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg'
             }));
-            return;
+            return true;
         }
         
         // Fallback to video stream if no pure audio found (mp4 video often bas mixed audio)
         var bestVideo = validFormats[0];
-        lastVideoId = videoId;
+        extractedVideoId = videoId;
+        retryCount = 0;
         var videoDetails = playerResponse.videoDetails || {};
 
         window.ReactNativeWebView.postMessage(JSON.stringify({
@@ -124,24 +157,100 @@ const INJECTION_SCRIPT = `
             lengthSeconds: parseInt(videoDetails.lengthSeconds || '0'),
             thumbnail: 'https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg'
         }));
+        return true;
       }
 
     } catch(e) {
       window.ReactNativeWebView.postMessage(JSON.stringify({ 
-        type: 'EXTRACTION_ERROR', error: e.message 
+        type: 'EXTRACTION_ERROR', videoId: videoId, error: e.message
       }));
+      return true;
     }
+
+    return false;
   }
 
-  // Poll for player response change
-  setInterval(function() {
-    if (location.href.indexOf('watch?v=') !== -1) {
-       extractFromPlayerResponse();
+  function runExtractionAttempt() {
+    pendingAttempt = null;
+
+    var videoId = getVideoIdFromUrl();
+    if (!videoId) {
+      resetWhenNotOnVideo();
+      return;
     }
-  }, 1000);
+
+    resetForVideo(videoId);
+
+    if (videoId === extractedVideoId || videoId === exhaustedVideoId) return;
+
+    if (extractFromPlayerResponse(videoId)) return;
+
+    if (retryCount >= retryDelays.length) {
+      exhaustedVideoId = videoId;
+      return;
+    }
+
+    scheduleExtraction();
+  }
+
+  function scheduleExtraction() {
+    var videoId = getVideoIdFromUrl();
+
+    if (!videoId) {
+      resetWhenNotOnVideo();
+      return;
+    }
+
+    resetForVideo(videoId);
+
+    if (videoId === extractedVideoId || videoId === exhaustedVideoId || pendingAttempt) return;
+
+    var delay = retryDelays[Math.min(retryCount, retryDelays.length - 1)];
+    retryCount += 1;
+    pendingAttempt = setTimeout(runExtractionAttempt, delay);
+  }
+
+  function handlePotentialNavigation() {
+    var videoId = getVideoIdFromUrl();
+
+    if (!videoId) {
+      resetWhenNotOnVideo();
+      return;
+    }
+
+    resetForVideo(videoId);
+    scheduleExtraction();
+  }
+
+  function wrapHistoryMethod(methodName) {
+    var original = history[methodName];
+    history[methodName] = function() {
+      var result = original.apply(this, arguments);
+      setTimeout(handlePotentialNavigation, 0);
+      return result;
+    };
+  }
+
+  wrapHistoryMethod('pushState');
+  wrapHistoryMethod('replaceState');
+
+  ['popstate', 'hashchange', 'yt-navigate-finish', 'yt-page-data-updated', 'spfdone', 'DOMContentLoaded', 'load', 'pageshow'].forEach(function(eventName) {
+    window.addEventListener(eventName, handlePotentialNavigation, false);
+  });
+
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) handlePotentialNavigation();
+  }, false);
+
+  handlePotentialNavigation();
 })();
 true;
 `;
+
+const getYoutubeVideoIdFromUrl = (url: string): string | null => {
+  const match = url.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+  return match ? match[1] : null;
+};
 
 // ─── Types ──────────────────────────────────────────────────────────
 interface VideoInfo {
@@ -166,7 +275,7 @@ export const YoutubeBrowserScreen = ({ navigation }: any) => {
   }, [setMiniPlayerHidden]);
 
   const webViewRef = useRef<WebView>(null);
-  const [isVideoPage, setIsVideoPage] = useState(false);
+  const currentVideoIdRef = useRef<string | null>(null);
   const [videoInfo, setVideoInfo] = useState<VideoInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -187,28 +296,32 @@ export const YoutubeBrowserScreen = ({ navigation }: any) => {
   const showFab = useCallback(() => {
     fabScale.value = withSpring(1, { damping: 12, stiffness: 120 });
     fabTranslateY.value = withSpring(0, { damping: 14, stiffness: 100 });
-  }, []);
+  }, [fabScale, fabTranslateY]);
 
   const hideFab = useCallback(() => {
     fabScale.value = withTiming(0, { duration: 200 });
     fabTranslateY.value = withTiming(100, { duration: 200 });
-  }, []);
+  }, [fabScale, fabTranslateY]);
 
   // ─── Navigation State Handler ──────────────────────────────
   const handleNavigationChange = useCallback((navState: WebViewNavigation) => {
-    const isVideo = navState.url.includes('watch?v=');
+    const nextVideoId = getYoutubeVideoIdFromUrl(navState.url);
+    const isVideo = Boolean(nextVideoId);
     
-    if (isVideo && !isVideoPage) {
+    if (isVideo && nextVideoId !== currentVideoIdRef.current) {
+      currentVideoIdRef.current = nextVideoId;
+      setVideoInfo(null);
       setIsExtracting(true);
+      hideFab();
     }
-    setIsVideoPage(isVideo);
 
     if (!isVideo) {
+      currentVideoIdRef.current = null;
       setVideoInfo(null);
       setIsExtracting(false);
       hideFab();
     }
-  }, [isVideoPage, hideFab]);
+  }, [hideFab]);
 
   // ─── Message Handler ───────────────────────────────────────
   const handleMessage = useCallback((event: WebViewMessageEvent) => {
@@ -216,6 +329,10 @@ export const YoutubeBrowserScreen = ({ navigation }: any) => {
       const data = JSON.parse(event.nativeEvent.data);
 
       if (data.type === 'AUDIO_EXTRACTED') {
+        if (currentVideoIdRef.current && data.videoId !== currentVideoIdRef.current) {
+          return;
+        }
+
         const bitrateKbps = Math.round((data.audioBitrate || 128000) / 1000);
         const ext = data.audioMimeType?.includes('audio/mp4') ? 'm4a' : 'webm';
         
@@ -234,13 +351,17 @@ export const YoutubeBrowserScreen = ({ navigation }: any) => {
           lengthSeconds: data.lengthSeconds || 0,
         });
 
+        currentVideoIdRef.current = data.videoId;
         setIsExtracting(false);
         showFab();
       } else if (data.type === 'EXTRACTION_ERROR') {
+         if (data.videoId && currentVideoIdRef.current && data.videoId !== currentVideoIdRef.current) {
+           return;
+         }
          // Silent warning
          console.log(`[YTBrowser] Extraction err: ${data.error}`);
       }
-    } catch (e) {
+    } catch {
       // Ignore non-JSON messages
     }
   }, [showFab]);
