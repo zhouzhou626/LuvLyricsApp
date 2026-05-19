@@ -49,6 +49,7 @@ Good places to start:
 - Synced lyrics display with smooth active-line scrolling powered by `@shopify/flash-list`
 - Plain lyrics auto-scroll for lyrics without timestamps
 - Local SQLite song and playlist storage
+- Local LRC export for saved lyrics; see [docs/lrc-export.md](./docs/lrc-export.md)
 - Playlist management and per-playlist loop behavior
 - Manual lyrics search through in-app WebView
 - Lyrics provider integrations through LRCLIB, Genius, Lyrica, JioSaavn-style APIs

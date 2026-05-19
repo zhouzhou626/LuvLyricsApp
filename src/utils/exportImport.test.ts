@@ -24,11 +24,38 @@ jest.mock('../database/queries', () => ({
 }));
 
 import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { getAllSongsWithLyrics } from '../database/queries';
-import { exportAllSongs, sanitizeFilename } from './exportImport';
+import { Song } from '../types/song';
+import {
+  exportAllSongs,
+  exportSongToLrcFile,
+  formatLrcTimestamp,
+  getLrcFileName,
+  sanitizeFilename,
+  serializeSongToLrc,
+  shareLrcFile,
+} from './exportImport';
 
 const mockedWriteAsStringAsync = jest.mocked(FileSystem.writeAsStringAsync);
+const mockedGetInfoAsync = jest.mocked(FileSystem.getInfoAsync);
+const mockedShareAsync = jest.mocked(Sharing.shareAsync);
+const mockedSharingIsAvailableAsync = jest.mocked(Sharing.isAvailableAsync);
 const mockedGetAllSongsWithLyrics = jest.mocked(getAllSongsWithLyrics);
+
+const makeSong = (overrides: Partial<Song>): Song => ({
+  id: 'song-1',
+  title: 'Test Song',
+  artist: 'Test Artist',
+  album: undefined,
+  gradientId: 'aurora',
+  duration: 120,
+  dateCreated: '2026-05-19T00:00:00.000Z',
+  dateModified: '2026-05-19T00:00:00.000Z',
+  playCount: 0,
+  lyrics: [],
+  ...overrides,
+});
 
 describe('sanitizeFilename', () => {
   it('leaves clean names untouched', () => {
@@ -123,5 +150,127 @@ describe('exportAllSongs', () => {
       expect.stringContaining('"exportDate": "2026-05-17T10:11:12.345Z"'),
       { encoding: FileSystem.EncodingType.UTF8 }
     );
+  });
+});
+
+describe('LRC export', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    mockedWriteAsStringAsync.mockReset();
+    mockedGetInfoAsync.mockReset();
+    mockedShareAsync.mockReset();
+    mockedSharingIsAvailableAsync.mockReset();
+  });
+
+  it('formats timestamps as LRC centiseconds', () => {
+    expect(formatLrcTimestamp(0)).toBe('[00:00.00]');
+    expect(formatLrcTimestamp(65.23)).toBe('[01:05.23]');
+    expect(formatLrcTimestamp(59.999)).toBe('[01:00.00]');
+    expect(formatLrcTimestamp(-1)).toBe('[00:00.00]');
+  });
+
+  it('serializes synced lyrics with metadata and timestamps', () => {
+    const song = makeSong({
+      title: 'Synced Song',
+      artist: 'AC/DC',
+      album: 'Live',
+      lyrics: [
+        { timestamp: 65.23, text: 'First line\nSecond line', lineOrder: 1 },
+        { timestamp: 0, text: 'Intro', lineOrder: 0 },
+        { timestamp: 123, text: '', lineOrder: 2 },
+      ],
+    });
+
+    expect(serializeSongToLrc(song)).toBe(
+      '[ti:Synced Song]\n' +
+      '[ar:AC/DC]\n' +
+      '[al:Live]\n\n' +
+      '[00:00.00]Intro\n' +
+      '[01:05.23]First line\n' +
+      '[01:05.23]Second line\n' +
+      '[02:03.00]\n'
+    );
+  });
+
+  it('serializes plain lyrics without generated timestamps', () => {
+    const song = makeSong({
+      title: 'Plain Song',
+      artist: undefined,
+      lyrics: [
+        { timestamp: 0, text: 'Second verse', lineOrder: 1 },
+        { timestamp: 0, text: 'Opening line\nNext line', lineOrder: 0 },
+      ],
+    });
+
+    expect(serializeSongToLrc(song)).toBe(
+      '[ti:Plain Song]\n\n' +
+      'Opening line\n' +
+      'Next line\n' +
+      'Second verse\n'
+    );
+  });
+
+  it('builds sanitized artist-title LRC filenames', () => {
+    const song = makeSong({ title: 'Finale: Take 2?', artist: 'AC/DC' });
+
+    expect(getLrcFileName(song)).toBe('AC_DC - Finale_ Take 2_.lrc');
+  });
+
+  it('writes LRC content to a non-conflicting document file', async () => {
+    const song = makeSong({
+      title: 'Finale: Take 2?',
+      artist: 'AC/DC',
+      lyrics: [{ timestamp: 12.5, text: 'Hello', lineOrder: 0 }],
+    });
+
+    mockedGetInfoAsync
+      .mockResolvedValueOnce({ exists: true } as any)
+      .mockResolvedValueOnce({ exists: false } as any);
+    mockedWriteAsStringAsync.mockResolvedValue();
+
+    const result = await exportSongToLrcFile(song);
+
+    expect(result).toEqual({
+      fileName: 'AC_DC - Finale_ Take 2_.lrc',
+      fileUri: 'file:///documents/AC_DC - Finale_ Take 2_ (1).lrc',
+    });
+    expect(mockedWriteAsStringAsync).toHaveBeenCalledWith(
+      'file:///documents/AC_DC - Finale_ Take 2_ (1).lrc',
+      expect.stringContaining('[00:12.50]Hello'),
+      { encoding: FileSystem.EncodingType.UTF8 }
+    );
+  });
+
+  it('surfaces file write failures', async () => {
+    const song = makeSong({
+      lyrics: [{ timestamp: 12.5, text: 'Hello', lineOrder: 0 }],
+    });
+
+    mockedGetInfoAsync.mockResolvedValue({ exists: false } as any);
+    mockedWriteAsStringAsync.mockRejectedValue(new Error('permission denied'));
+
+    await expect(exportSongToLrcFile(song)).rejects.toThrow('permission denied');
+  });
+
+  it('shares LRC files as plain text', async () => {
+    mockedSharingIsAvailableAsync.mockResolvedValue(true);
+    mockedShareAsync.mockResolvedValue();
+
+    await shareLrcFile('file:///documents/song.lrc', { title: 'Song' });
+
+    expect(mockedShareAsync).toHaveBeenCalledWith('file:///documents/song.lrc', {
+      mimeType: 'text/plain',
+      dialogTitle: 'Export LRC: Song',
+      UTI: 'public.plain-text',
+    });
+  });
+
+  it('rejects when sharing is unavailable', async () => {
+    mockedSharingIsAvailableAsync.mockResolvedValue(false);
+
+    await expect(shareLrcFile('file:///documents/song.lrc')).rejects.toThrow(
+      'Sharing is not available on this device'
+    );
+    expect(mockedShareAsync).not.toHaveBeenCalled();
   });
 });

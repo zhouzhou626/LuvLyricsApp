@@ -42,6 +42,7 @@ import { Song } from '../types/song';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
+import { exportSongToLrcFile, shareLrcFile } from '../utils/exportImport';
 import { useLyricsScanQueueStore } from '../store/lyricsScanQueueStore';
 import { FlashList, FlashListRef } from '@shopify/flash-list';
 import Animated, { 
@@ -491,6 +492,31 @@ const LibraryScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
+  const handleExportLrc = async () => {
+    if (!selectedSongForArt) return;
+
+    if (!selectedSongForArt.lyrics || selectedSongForArt.lyrics.length === 0) {
+        setToast({ visible: true, message: 'No lyrics found to export', type: 'error' });
+        return;
+    }
+
+    try {
+        setShowBottomSheet(false);
+        const result = await exportSongToLrcFile(selectedSongForArt);
+
+        try {
+            await shareLrcFile(result.fileUri, selectedSongForArt);
+            setToast({ visible: true, message: `LRC export ready: ${result.fileName}`, type: 'success' });
+        } catch (shareError) {
+            console.error('LRC share error:', shareError);
+            setToast({ visible: true, message: `LRC saved locally: ${result.fileName}`, type: 'info' });
+        }
+    } catch (error) {
+        console.error('LRC export error:', error);
+        setToast({ visible: true, message: 'Failed to export LRC', type: 'error' });
+    }
+  };
+
   const artOptions = [
     { label: 'Choose from Gallery', icon: 'image-outline' as const, onPress: pickImage },
     { label: 'Search Web (Cover)', icon: 'globe-outline' as const, onPress: () => { setArtMenuVisible(false); setShowCoverSearch(true); } },
@@ -600,6 +626,10 @@ const LibraryScreen: React.FC<Props> = ({ navigation }) => {
             <Pressable style={styles.bottomSheetOption} onPress={handleShareSong}>
               <Ionicons name="share-social-outline" size={24} color={Colors.primary} />
               <Text style={styles.bottomSheetOptionText}>Share Audio</Text>
+            </Pressable>
+            <Pressable style={styles.bottomSheetOption} onPress={handleExportLrc}>
+              <Ionicons name="document-text-outline" size={24} color={Colors.primary} />
+              <Text style={styles.bottomSheetOptionText}>Export LRC</Text>
             </Pressable>
             <Pressable style={styles.bottomSheetOption} onPress={() => { setShowBottomSheet(false); setTimeout(() => setShowVersionSearchModal(true), 300); }}>
               <Ionicons name="language-outline" size={24} color={Colors.primary} />

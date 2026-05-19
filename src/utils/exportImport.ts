@@ -5,8 +5,8 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
-import { Song } from '../types/song';
-import { getAllSongsWithLyrics, insertSong, clearAllData } from '../database/queries';
+import { LyricLine, Song } from '../types/song';
+import { getAllSongsWithLyrics, insertSong } from '../database/queries';
 
 // Export format version for compatibility
 const EXPORT_VERSION = '1.0';
@@ -45,11 +45,129 @@ export function sanitizeFilename(name: string): string {
   return safe;
 }
 
+export interface LrcExportResult {
+  fileUri: string;
+  fileName: string;
+}
+
 interface ExportData {
   version: string;
   exportDate: string;
   songs: Song[];
 }
+
+const joinFileUri = (directoryUri: string, fileName: string): string => {
+  return `${directoryUri.endsWith('/') ? directoryUri : `${directoryUri}/`}${fileName}`;
+};
+
+const splitLyricText = (text: string): string[] => {
+  return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+};
+
+const cleanMetadataValue = (value?: string): string | undefined => {
+  const cleaned = value?.replace(/\r\n|\r|\n/g, ' ').trim();
+  return cleaned || undefined;
+};
+
+const sortByTimeline = (lyrics: LyricLine[]): LyricLine[] => {
+  return lyrics
+    .map((line, index) => ({ line, index }))
+    .sort((a, b) => {
+      const timestampDiff = a.line.timestamp - b.line.timestamp;
+      if (timestampDiff !== 0) return timestampDiff;
+      return (a.line.lineOrder ?? a.index) - (b.line.lineOrder ?? b.index);
+    })
+    .map(({ line }) => line);
+};
+
+const sortByLineOrder = (lyrics: LyricLine[]): LyricLine[] => {
+  return lyrics
+    .map((line, index) => ({ line, index }))
+    .sort((a, b) => (a.line.lineOrder ?? a.index) - (b.line.lineOrder ?? b.index))
+    .map(({ line }) => line);
+};
+
+const hasSyncedTimestamps = (lyrics: LyricLine[]): boolean => {
+  return lyrics.some((line) => Number.isFinite(line.timestamp) && line.timestamp > 0);
+};
+
+export const formatLrcTimestamp = (timestampSeconds: number): string => {
+  const safeSeconds = Number.isFinite(timestampSeconds) && timestampSeconds > 0
+    ? timestampSeconds
+    : 0;
+  const totalCentiseconds = Math.round(safeSeconds * 100);
+  const minutes = Math.floor(totalCentiseconds / 6000);
+  const seconds = Math.floor((totalCentiseconds % 6000) / 100);
+  const centiseconds = totalCentiseconds % 100;
+
+  return `[${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${centiseconds.toString().padStart(2, '0')}]`;
+};
+
+export const getLrcFileName = (song: Pick<Song, 'title' | 'artist'>): string => {
+  const baseName = cleanMetadataValue(song.artist)
+    ? `${cleanMetadataValue(song.artist)} - ${song.title}`
+    : song.title;
+
+  return `${sanitizeFilename(baseName)}.lrc`;
+};
+
+export const serializeSongToLrc = (song: Song): string => {
+  const metadataLines = [
+    ['ti', cleanMetadataValue(song.title)],
+    ['ar', cleanMetadataValue(song.artist)],
+    ['al', cleanMetadataValue(song.album)],
+  ]
+    .filter((entry): entry is [string, string] => Boolean(entry[1]))
+    .map(([tag, value]) => `[${tag}:${value}]`);
+
+  const bodyLines = hasSyncedTimestamps(song.lyrics)
+    ? sortByTimeline(song.lyrics).flatMap((line) =>
+        splitLyricText(line.text).map((text) => `${formatLrcTimestamp(line.timestamp)}${text}`)
+      )
+    : sortByLineOrder(song.lyrics).flatMap((line) => splitLyricText(line.text));
+
+  return [metadataLines.join('\n'), bodyLines.join('\n')]
+    .filter(Boolean)
+    .join('\n\n')
+    .trimEnd()
+    + '\n';
+};
+
+const getUniqueFileUri = async (directoryUri: string, fileName: string): Promise<string> => {
+  const extensionIndex = fileName.lastIndexOf('.');
+  const baseName = extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName;
+  const extension = extensionIndex > 0 ? fileName.slice(extensionIndex) : '';
+
+  let candidate = joinFileUri(directoryUri, fileName);
+
+  for (let suffix = 1; suffix <= 99; suffix++) {
+    const info = await FileSystem.getInfoAsync(candidate);
+    if (!info.exists) {
+      return candidate;
+    }
+
+    candidate = joinFileUri(directoryUri, `${baseName} (${suffix})${extension}`);
+  }
+
+  return joinFileUri(directoryUri, `${baseName}-${Date.now()}${extension}`);
+};
+
+export const exportSongToLrcFile = async (song: Song): Promise<LrcExportResult> => {
+  const documentDirectory = FileSystem.documentDirectory;
+  if (!documentDirectory) {
+    throw new Error('Document directory is not available on this device');
+  }
+
+  const fileName = getLrcFileName(song);
+  const fileUri = await getUniqueFileUri(documentDirectory, fileName);
+  const lrcContent = serializeSongToLrc(song);
+
+  await FileSystem.writeAsStringAsync(fileUri, lrcContent, {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
+
+  return { fileUri, fileName };
+};
 
 /**
  * Export all songs to JSON file
@@ -87,6 +205,23 @@ export const shareExportedFile = async (fileUri: string): Promise<void> => {
     await Sharing.shareAsync(fileUri, {
       mimeType: 'application/json',
       dialogTitle: 'Export LyricFlow Backup',
+    });
+  } else {
+    throw new Error('Sharing is not available on this device');
+  }
+};
+
+export const shareLrcFile = async (
+  fileUri: string,
+  song?: Pick<Song, 'title'>
+): Promise<void> => {
+  const isAvailable = await Sharing.isAvailableAsync();
+
+  if (isAvailable) {
+    await Sharing.shareAsync(fileUri, {
+      mimeType: 'text/plain',
+      dialogTitle: song ? `Export LRC: ${song.title}` : 'Export LRC File',
+      UTI: 'public.plain-text',
     });
   } else {
     throw new Error('Sharing is not available on this device');
