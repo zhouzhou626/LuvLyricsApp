@@ -41,7 +41,12 @@ const YOUTUBE_URL = 'https://m.youtube.com';
 
 const INJECTION_SCRIPT = `
 (function() {
-  var lastVideoId = '';
+  var activeVideoId = '';
+  var extractedVideoId = '';
+  var pollTimer = null;
+  var pollAttempts = 0;
+  var MAX_POLL_ATTEMPTS = 18;
+  var POLL_DELAY_MS = 750;
   
   function getVideoIdFromUrl() {
     // m.youtube.com format: /watch?v=...
@@ -49,10 +54,23 @@ const INJECTION_SCRIPT = `
     return match ? match[1] : null;
   }
 
-  function extractFromPlayerResponse() {
+  function postMessage(payload) {
+    window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    activeVideoId = '';
+    pollAttempts = 0;
+  }
+
+  function extractFromPlayerResponse(videoId) {
     try {
-      var videoId = getVideoIdFromUrl();
-      if (!videoId || videoId === lastVideoId) return;
+      if (!videoId) return true;
+      if (videoId === extractedVideoId) return true;
 
       // 1. Check for ytInitialPlayerResponse (global variable on mobile web)
       var playerResponse = window.ytInitialPlayerResponse;
@@ -65,7 +83,7 @@ const INJECTION_SCRIPT = `
          }
       }
 
-      if (!playerResponse || !playerResponse.streamingData) return;
+      if (!playerResponse || !playerResponse.streamingData) return false;
 
       var streamingData = playerResponse.streamingData;
       var formats = (streamingData.adaptiveFormats || []).concat(streamingData.formats || []);
@@ -91,10 +109,10 @@ const INJECTION_SCRIPT = `
             });
             var bestAudio = audioFormats[0];
             
-            lastVideoId = videoId;
+            extractedVideoId = videoId;
             var videoDetails = playerResponse.videoDetails || {};
             
-            window.ReactNativeWebView.postMessage(JSON.stringify({
+            postMessage({
                 type: 'AUDIO_EXTRACTED',
                 videoId: videoId,
                 title: videoDetails.title || document.title,
@@ -104,16 +122,16 @@ const INJECTION_SCRIPT = `
                 audioMimeType: bestAudio.mimeType || 'audio/mp4', // approximate
                 lengthSeconds: parseInt(videoDetails.lengthSeconds || '0'),
                 thumbnail: 'https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg'
-            }));
-            return;
+            });
+            return true;
         }
         
         // Fallback to video stream if no pure audio found (mp4 video often bas mixed audio)
         var bestVideo = validFormats[0];
-        lastVideoId = videoId;
+        extractedVideoId = videoId;
         var videoDetails = playerResponse.videoDetails || {};
 
-        window.ReactNativeWebView.postMessage(JSON.stringify({
+        postMessage({
             type: 'AUDIO_EXTRACTED',
             videoId: videoId,
             title: videoDetails.title || document.title,
@@ -123,22 +141,94 @@ const INJECTION_SCRIPT = `
             audioMimeType: 'video/mp4',
             lengthSeconds: parseInt(videoDetails.lengthSeconds || '0'),
             thumbnail: 'https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg'
-        }));
+        });
+        return true;
       }
 
+      return false;
     } catch(e) {
-      window.ReactNativeWebView.postMessage(JSON.stringify({ 
+      postMessage({
         type: 'EXTRACTION_ERROR', error: e.message 
-      }));
+      });
+      return true;
     }
   }
 
-  // Poll for player response change
-  setInterval(function() {
-    if (location.href.indexOf('watch?v=') !== -1) {
-       extractFromPlayerResponse();
+  function runExtractionAttempt() {
+    pollTimer = null;
+
+    var videoId = getVideoIdFromUrl();
+    if (!videoId) {
+      stopPolling();
+      return;
     }
-  }, 1000);
+
+    if (activeVideoId && activeVideoId !== videoId) {
+      startPollingForCurrentVideo();
+      return;
+    }
+
+    activeVideoId = videoId;
+
+    if (extractFromPlayerResponse(videoId)) {
+      stopPolling();
+      return;
+    }
+
+    pollAttempts += 1;
+    if (pollAttempts >= MAX_POLL_ATTEMPTS) {
+      stopPolling();
+      return;
+    }
+
+    pollTimer = setTimeout(runExtractionAttempt, POLL_DELAY_MS);
+  }
+
+  function startPollingForCurrentVideo() {
+    var videoId = getVideoIdFromUrl();
+    if (!videoId) {
+      stopPolling();
+      return;
+    }
+
+    if (videoId === extractedVideoId) return;
+    if (videoId === activeVideoId && pollTimer) return;
+
+    stopPolling();
+    activeVideoId = videoId;
+    runExtractionAttempt();
+  }
+
+  function handleRouteMaybeChanged() {
+    if (getVideoIdFromUrl()) {
+      startPollingForCurrentVideo();
+    } else {
+      stopPolling();
+    }
+  }
+
+  function wrapHistoryMethod(methodName) {
+    var original = window.history[methodName];
+    window.history[methodName] = function() {
+      var result = original.apply(this, arguments);
+      setTimeout(handleRouteMaybeChanged, 0);
+      return result;
+    };
+  }
+
+  wrapHistoryMethod('pushState');
+  wrapHistoryMethod('replaceState');
+  window.addEventListener('popstate', handleRouteMaybeChanged);
+  window.addEventListener('hashchange', handleRouteMaybeChanged);
+  window.addEventListener('pageshow', handleRouteMaybeChanged);
+  document.addEventListener('yt-navigate-finish', handleRouteMaybeChanged);
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) {
+      handleRouteMaybeChanged();
+    }
+  });
+
+  handleRouteMaybeChanged();
 })();
 true;
 `;
