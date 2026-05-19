@@ -12,6 +12,7 @@ import { RootNavigator } from './navigation';
 import { initDatabase } from './database/db';
 import { useSongsStore } from './store/songsStore';
 import { usePlayerStore } from './store/playerStore';
+import { useDownloadQueueStore } from './store/downloadQueueStore';
 import { Colors } from './constants/colors';
 import { PlayerProvider } from './contexts/PlayerContext';
 import { setAudioModeAsync } from 'expo-audio';
@@ -48,6 +49,9 @@ const App: React.FC = () => {
           
           // Fetch initial songs
           await fetchSongs();
+
+          // Restore durable download queue state before the background downloader mounts
+          await useDownloadQueueStore.getState().hydrateFromStorage();
           
           // Initialize Playlists & Liked Songs Cache
           const { usePlaylistStore } = await import('./store/playlistStore');
