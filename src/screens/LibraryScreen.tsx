@@ -16,6 +16,8 @@ import {
   UIManager,
   Keyboard,
   InteractionManager,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -57,7 +59,25 @@ import Animated, {
 // ADAPTIVE PERFORMANCE DETECTION
 // ============================================
 
-const AnimatedFlashList = Animated.createAnimatedComponent(FlashList) as any;
+const SongFlashList = FlashList<Song>;
+type FlashListLayoutOverride = {
+  size?: number;
+  span?: number;
+};
+type AnimatedFlashListProps = Omit<
+  React.ComponentProps<typeof SongFlashList>,
+  'estimatedItemSize' | 'overrideItemLayout'
+> & {
+  estimatedItemSize?: number;
+  overrideItemLayout?: (
+    layout: FlashListLayoutOverride,
+    item: Song,
+    index: number,
+    maxColumns: number,
+    extraData: unknown
+  ) => void;
+} & React.RefAttributes<FlashListRef<Song>>;
+const AnimatedFlashList = Animated.createAnimatedComponent(SongFlashList) as React.ComponentType<AnimatedFlashListProps>;
 
 const DEVICE_REFRESH_RATE = Platform.select({
   ios: 120,
@@ -154,7 +174,7 @@ const LibraryScreen: React.FC<Props> = ({ navigation }) => {
     },
   });
 
-  const handleSimpleScroll = useCallback((event: any) => {
+  const handleSimpleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = event.nativeEvent.contentOffset.y;
     updateFocusMode(y > 150);
   }, [updateFocusMode]);
@@ -315,7 +335,7 @@ const LibraryScreen: React.FC<Props> = ({ navigation }) => {
                     <Ionicons name="list" size={22} color={Colors.textSecondary} />
                     {activeDownloadsCount > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{activeDownloadsCount}</Text></View>}
                   </Pressable>
-                  <Pressable style={styles.actionButton} onPress={() => (navigation as any).navigate('AudioDownloader')}>
+                  <Pressable style={styles.actionButton} onPress={() => navigation.navigate('AudioDownloader')}>
                     <Ionicons name="cloud-download-outline" size={22} color={Colors.textSecondary} />
                   </Pressable>
                   <Pressable style={styles.actionButton} onPress={handleAddPress}>
@@ -509,7 +529,7 @@ const LibraryScreen: React.FC<Props> = ({ navigation }) => {
           <Ionicons name="add" size={20} color="#F4F4F5" />
           <Text style={styles.addButtonText}>Add Lyrics</Text>
         </Pressable>
-        <Pressable style={styles.downloadButton} onPress={() => (navigation as any).navigate('AudioDownloader')}>
+        <Pressable style={styles.downloadButton} onPress={() => navigation.navigate('AudioDownloader')}>
           <Ionicons name="cloud-download-outline" size={20} color="#EAEAF0" />
           <Text style={styles.downloadButtonText}>Download Music</Text>
         </Pressable>
@@ -548,17 +568,15 @@ const LibraryScreen: React.FC<Props> = ({ navigation }) => {
           <AnimatedFlashList
             ref={flatListRef}
             data={filteredSongs}
-            keyExtractor={(item: any) => item.id}
+            keyExtractor={(item: Song) => item.id}
             renderItem={renderItem}
-            // @ts-ignore
             estimatedItemSize={80}  
             drawDistance={1200}     // Reduced to prevent "slow update" warnings
-            overrideItemLayout={(layout, item, index, maxColumns, extraData) => {
-              // @ts-ignore
+            overrideItemLayout={(layout, _item, _index, _maxColumns, _extraData) => {
               layout.size = 80;     
               layout.span = 1;      
             }}
-            getItemType={(item) => 'song'} 
+            getItemType={(_item) => 'song'}
             contentContainerStyle={{ 
                 paddingBottom: 150 + insets.bottom,
                 paddingTop: 10, // Fixed: Reduced from 180 to 20 (plus header height naturally handles rest)

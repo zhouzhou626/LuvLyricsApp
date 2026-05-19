@@ -31,6 +31,31 @@ export interface AudioFormat {
     bitrate: number;
 }
 
+interface YtdlAudioFormat {
+    audioBitrate?: number;
+    approxDurationMs?: string | number;
+    container?: string;
+    contentLength?: string | number;
+    url: string;
+}
+
+interface YtdlInfo {
+    formats: YtdlAudioFormat[];
+}
+
+interface YtdlGetInfoOptions {
+    requestOptions?: {
+        headers?: Record<string, string>;
+    };
+}
+
+interface YtdlClient {
+    getInfo: (url: string, options?: YtdlGetInfoOptions) => Promise<YtdlInfo>;
+    filterFormats: (formats: YtdlAudioFormat[], filter: 'audioonly' | 'audioandvideo') => YtdlAudioFormat[];
+}
+
+const ytdlClient = ytdl as unknown as YtdlClient;
+
 class AudioExtractorService {
     
     /**
@@ -42,24 +67,23 @@ class AudioExtractorService {
             
             // Get Info
             // Get Info
-            // @ts-ignore - react-native-ytdl types mismatch default ytdl-core signature
-            const info = await ytdl.getInfo(youtubeUrl, {
+            const info = await ytdlClient.getInfo(youtubeUrl, {
                 requestOptions: {
                     headers: {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.88 Safari/537.36',
                     }
                 }
-            });
+            }) as YtdlInfo;
             console.log(`[AudioExtractor] Raw formats found: ${info.formats.length}`);
             
             // Filter for Audio Only
-            let audioFormats = ytdl.filterFormats(info.formats, 'audioonly');
+            let audioFormats = ytdlClient.filterFormats(info.formats, 'audioonly');
             console.log(`[AudioExtractor] Audio-only formats: ${audioFormats.length}`);
             
             // RELAXED FILTER: If no audio-only, try filters that contain audio (audioandvideo)
             if (!audioFormats.length) {
                 console.warn('[AudioExtractor] No audio-only formats, trying to find ANY format with audio (audioandvideo)...');
-                audioFormats = ytdl.filterFormats(info.formats, 'audioandvideo');
+                audioFormats = ytdlClient.filterFormats(info.formats, 'audioandvideo');
             }
 
             console.log(`[AudioExtractor] Final formats count: ${audioFormats.length}`);
@@ -70,19 +94,23 @@ class AudioExtractorService {
             }
 
             // Map to UI friendly format
-            const mappedFormats = audioFormats.map((format: any) => {
-                const bitrate = format.audioBitrate || 128;
+            const mappedFormats = audioFormats.map((format): AudioFormat => {
+                const bitrate = format.audioBitrate ?? 128;
                 
                 // Calculate size: ContentLength or Estimate
                 let sizeMb = 'Unknown';
-                if (format.contentLength) {
-                    sizeMb = (parseInt(format.contentLength, 10) / (1024 * 1024)).toFixed(1);
+                const contentLength = Number(format.contentLength);
+                if (format.contentLength && !Number.isNaN(contentLength)) {
+                    sizeMb = (contentLength / (1024 * 1024)).toFixed(1);
                 } else if (format.approxDurationMs) {
                     // Estimate: (Bitrate * Duration) / 8 / 1024 / 1024
                     // Bitrate is in kbps usually? No, audioBitrate is kbps in ytdl
                     // (bitrate * 1000 * duration_sec) / 8 / 1024 / 1024
-                    const durationSec = parseInt(format.approxDurationMs, 10) / 1000;
-                    sizeMb = ((bitrate * 1000 * durationSec) / 8 / (1024 * 1024)).toFixed(1);
+                    const durationMs = Number(format.approxDurationMs);
+                    if (!Number.isNaN(durationMs)) {
+                        const durationSec = durationMs / 1000;
+                        sizeMb = ((bitrate * 1000 * durationSec) / 8 / (1024 * 1024)).toFixed(1);
+                    }
                 }
 
                 return {
@@ -95,7 +123,7 @@ class AudioExtractorService {
             });
 
             // Sort by bitrate (High to Low)
-            return mappedFormats.sort((a: any, b: any) => b.bitrate - a.bitrate);
+            return mappedFormats.sort((a, b) => b.bitrate - a.bitrate);
 
         } catch (error) {
             console.error('[AudioExtractor] Error:', error);

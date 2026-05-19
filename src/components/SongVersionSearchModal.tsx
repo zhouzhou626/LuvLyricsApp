@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   View, Text, StyleSheet, Modal, TextInput, Pressable, 
   FlatList, ActivityIndicator, Image, Keyboard 
@@ -9,15 +9,15 @@ import { Colors } from '../constants/colors';
 import { UnifiedSong, Song } from '../types/song';
 import { MultiSourceSearchService } from '../services/MultiSourceSearchService';
 import { useSongsStore } from '../store/songsStore';
-// @ts-ignore
 import * as FileSystem from 'expo-file-system/legacy';
 import { Toast } from './Toast';
 
 // Helper to access documentDirectory safely
-const getDocumentDirectory = () => {
-    // @ts-ignore
-    return (FileSystem.documentDirectory) || '';
-};
+const getDocumentDirectory = (): string => FileSystem.documentDirectory ?? '';
+
+const getErrorMessage = (error: unknown): string => (
+  error instanceof Error ? error.message : 'Unknown error'
+);
 
 interface Props {
   visible: boolean;
@@ -60,7 +60,7 @@ export const SongVersionSearchModal: React.FC<Props> = ({ visible, targetSong, o
     try {
       const searchResults = await MultiSourceSearchService.searchMusic(query);
       setResults(searchResults);
-    } catch (e) {
+    } catch {
         setToast({ message: 'Search failed', type: 'error' });
     } finally {
       setLoading(false);
@@ -124,9 +124,9 @@ export const SongVersionSearchModal: React.FC<Props> = ({ visible, targetSong, o
           onSuccess();
           onClose();
 
-      } catch (e: any) {
+      } catch (e: unknown) {
           console.error(e);
-          setToast({ message: `Failed: ${e.message || 'Unknown error'}`, type: 'error' });
+          setToast({ message: `Failed: ${getErrorMessage(e)}`, type: 'error' });
           setDownloadingId(null);
       }
   };
