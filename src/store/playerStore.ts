@@ -2,6 +2,12 @@ import { create } from 'zustand';
 import * as queries from '../database/queries';
 import { Song } from '../types/song';
 
+const warnPlayerNotInitialized = () => {
+  if (__DEV__) {
+    console.warn('Player not initialized');
+  }
+};
+
 interface PlayerState {
   currentSongId: string | null;
   currentSong: Song | null;
@@ -66,9 +72,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   
   // Default no-ops
   setIsPlaying: (playing: boolean) => set({ isPlaying: playing }),
-  play: () => console.warn('Player not initialized'),
-  pause: () => console.warn('Player not initialized'),
-  seekTo: () => console.warn('Player not initialized'),
+  play: warnPlayerNotInitialized,
+  pause: warnPlayerNotInitialized,
+  seekTo: warnPlayerNotInitialized,
   
   setControls: (controls) => set({ 
       play: controls.play, 
