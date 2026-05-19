@@ -1,0 +1,52 @@
+{
+  "timeoutMs": 15000,
+  "providers": [
+    {
+      "id": "jiosaavn-search",
+      "label": "JioSaavn song search",
+      "type": "jiosaavn-search",
+      "url": "https://jiosaavn-api-byprats.vercel.app/api/search/songs",
+      "params": {
+        "query": "shape of you ed sheeran",
+        "limit": 5
+      },
+      "expect": {
+        "minResults": 1,
+        "titleIncludes": "shape of you",
+        "artistIncludes": "ed sheeran",
+        "requiresDownloadUrl": true
+      }
+    },
+    {
+      "id": "gaana-search",
+      "label": "Gaana fallback search",
+      "type": "gaana-search",
+      "url": "https://gaanaapibyprats.vercel.app/api/search/songs",
+      "params": {
+        "q": "shape of you ed sheeran",
+        "limit": 5
+      },
+      "expect": {
+        "minResults": 1,
+        "titleIncludes": "shape of you",
+        "artistIncludes": "ed sheeran"
+      }
+    },
+    {
+      "id": "lrclib-search",
+      "label": "LRCLIB lyrics search",
+      "type": "lrclib-search",
+      "url": "https://lrclib.net/api/search",
+      "params": {
+        "track_name": "Shape of You",
+        "artist_name": "Ed Sheeran"
+      },
+      "expect": {
+        "minResults": 1,
+        "titleIncludes": "shape of you",
+        "artistIncludes": "ed sheeran",
+        "requiresLyrics": true
+      }
+    }
+  ]
+}

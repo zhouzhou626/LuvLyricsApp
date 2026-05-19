@@ -186,6 +186,7 @@ You can also run checks individually:
 ```bash
 npm run lint
 npm run typecheck
+npm run test:providers
 npm test
 ```
 
@@ -220,6 +221,22 @@ Good future test areas:
 - Download queue state transitions
 - Playlist store behavior
 - Filename sanitization for export/import
+
+Provider smoke tests use stable fixture inputs and live provider APIs to confirm
+that core search and lyrics providers still return expected response shapes:
+
+```bash
+npm run test:providers
+```
+
+Use the failure simulation flag when changing the smoke script itself:
+
+```bash
+npm run test:providers -- --simulate-provider-failure=jiosaavn-search
+```
+
+The script prints a pass/fail line per provider and exits non-zero when any
+provider has a network or parsing failure.
 
 ## Contributing
 
