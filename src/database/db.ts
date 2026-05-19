@@ -159,12 +159,28 @@ const initializeTables = async (database: SQLite.SQLiteDatabase): Promise<void> 
       FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
       FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS lyrics_scan_jobs (
+      song_id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      artist TEXT NOT NULL,
+      album TEXT,
+      duration INTEGER DEFAULT 0,
+      attempts INTEGER DEFAULT 0,
+      status TEXT NOT NULL CHECK(status IN ('pending', 'scanning', 'completed', 'failed')),
+      result_type TEXT CHECK(result_type IS NULL OR result_type IN ('synced', 'plain', 'none')),
+      is_forced_synced INTEGER DEFAULT 0,
+      log_json TEXT DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
     
     CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title);
     CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist);
     CREATE INDEX IF NOT EXISTS idx_lyrics_song_id ON lyrics(song_id);
     CREATE INDEX IF NOT EXISTS idx_lyrics_timestamp ON lyrics(timestamp);
     CREATE INDEX IF NOT EXISTS idx_playlist_songs_playlist ON playlist_songs(playlist_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_lyrics_scan_jobs_status_updated ON lyrics_scan_jobs(status, updated_at);
 
     -- Seed default playlist
     INSERT OR IGNORE INTO playlists (id, name, description, is_default, sort_order, date_created, date_modified)
