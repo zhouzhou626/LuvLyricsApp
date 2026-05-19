@@ -235,6 +235,9 @@ Recommended workflow:
 6. Open a PR using the template.
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full guide.
+It includes a first-time contributor quick start, copy-paste workflow commands,
+and troubleshooting examples for common setup, lint, test, and merge-conflict
+problems.
 
 ## Security
 
