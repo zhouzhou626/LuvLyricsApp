@@ -307,6 +307,28 @@ export const withDbWrite = async <T>(operation: (db: Awaited<ReturnType<typeof g
   return withSerializedDbAccess(() => withDbRetry(operation));
 };
 
+export const withDbTransaction = async <T>(
+  operation: (db: SQLite.SQLiteDatabase) => Promise<T>
+): Promise<T> => {
+  return withDbWrite(async (database) => {
+    await database.execAsync('BEGIN TRANSACTION');
+
+    try {
+      const result = await operation(database);
+      await database.execAsync('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await database.execAsync('ROLLBACK');
+        log('Transaction rolled back after failure', error);
+      } catch (rollbackError) {
+        log('Transaction rollback failed', rollbackError);
+      }
+      throw error;
+    }
+  });
+};
+
 // ALIAS: For backward compatibility with other query functions not yet updated
 export const withDbSafe = withDbWrite;
 
