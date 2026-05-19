@@ -1,6 +1,9 @@
 /**
  * Playlist Data Migration
  * One-time migration to create default "Liked Songs" playlist
+ *
+ * Note: schema migrations live in schemaMigrations.ts and are tracked with
+ * PRAGMA user_version. Keep this module for one-off data backfills only.
  */
 
 import { getDatabase } from './db';

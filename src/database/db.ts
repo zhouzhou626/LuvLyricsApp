@@ -3,6 +3,7 @@
  */
 
 import * as SQLite from 'expo-sqlite';
+import { runSchemaMigrations } from './schemaMigrations';
 
 // export { migratePlaylistData } from './db_migration'; // MOVED to direct import in App.tsx to break require cycle
 
@@ -126,7 +127,13 @@ const initializeTables = async (database: SQLite.SQLiteDatabase): Promise<void> 
       scroll_speed INTEGER DEFAULT 50,
       cover_image_uri TEXT,
       lyrics_align TEXT DEFAULT 'left',
+      text_case TEXT DEFAULT 'normal',
       audio_uri TEXT,
+      is_liked INTEGER DEFAULT 0,
+      vocal_stem_uri TEXT,
+      instrumental_stem_uri TEXT,
+      separation_status TEXT DEFAULT 'none',
+      separation_progress INTEGER DEFAULT 0,
       is_hidden INTEGER DEFAULT 0
     );
     
@@ -170,72 +177,8 @@ const initializeTables = async (database: SQLite.SQLiteDatabase): Promise<void> 
     INSERT OR IGNORE INTO playlists (id, name, description, is_default, sort_order, date_created, date_modified)
     VALUES ('default_liked', 'Liked Songs', 'Your favorite tracks', 1, -1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
   `);
-  
-  // Migration: Add lyrics_align if missing
-  try {
-    const columns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(songs)');
-    if (!columns.some(c => c.name === 'lyrics_align')) {
-      log('Adding lyrics_align column...');
-      await database.execAsync('ALTER TABLE songs ADD COLUMN lyrics_align TEXT DEFAULT "left"');
-      log('Migration complete');
-    }
-    if (!columns.some(c => c.name === 'text_case')) {
-      log('Adding text_case column...');
-      await database.execAsync('ALTER TABLE songs ADD COLUMN text_case TEXT DEFAULT "normal"');
-      log('Migration complete');
-    }
-    if (!columns.some(c => c.name === 'audio_uri')) {
-      log('Adding audio_uri column...');
-      await database.execAsync('ALTER TABLE songs ADD COLUMN audio_uri TEXT');
-      log('Migration complete');
-    }
-    if (!columns.some(c => c.name === 'is_liked')) {
-      log('Adding is_liked column...');
-      await database.execAsync('ALTER TABLE songs ADD COLUMN is_liked INTEGER DEFAULT 0');
-      log('Migration complete');
-    }
-    // AI Karaoke: Stem storage columns
-    if (!columns.some(c => c.name === 'vocal_stem_uri')) {
-      log('Adding vocal_stem_uri column...');
-      await database.execAsync('ALTER TABLE songs ADD COLUMN vocal_stem_uri TEXT');
-      log('Migration complete');
-    }
-    if (!columns.some(c => c.name === 'instrumental_stem_uri')) {
-      log('Adding instrumental_stem_uri column...');
-      await database.execAsync('ALTER TABLE songs ADD COLUMN instrumental_stem_uri TEXT');
-      log('Migration complete');
-    }
-    if (!columns.some(c => c.name === 'separation_status')) {
-      log('Adding separation_status column...');
-      await database.execAsync('ALTER TABLE songs ADD COLUMN separation_status TEXT DEFAULT "none"');
-      log('Migration complete');
-    }
-    if (!columns.some(c => c.name === 'separation_progress')) {
-      log('Adding separation_progress column...');
-      await database.execAsync('ALTER TABLE songs ADD COLUMN separation_progress INTEGER DEFAULT 0');
-      log('Migration complete');
-    }
-    if (!columns.some(c => c.name === 'is_hidden')) {
-      log('Adding is_hidden column...');
-      // Retry logic for locked database
-      let retries = 3;
-      while (retries > 0) {
-        try {
-          await database.execAsync('ALTER TABLE songs ADD COLUMN is_hidden INTEGER DEFAULT 0');
-          log('Migration complete');
-          break;
-        } catch (e) {
-          if (retries === 1) throw e; // Throw on last attempt
-          log(`Migration failed (locked?), retrying in 500ms... (${retries} left)`, e);
-          await new Promise(resolve => setTimeout(resolve, 500));
-          retries--;
-        }
-      }
-    }
-  } catch (e) {
-    log('Migration check failed', e);
-    throw e; // RETHROW to ensure init fails if schema is broken
-  }
+
+  await runSchemaMigrations(database);
 };
 
 /**
