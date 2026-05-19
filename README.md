@@ -54,6 +54,7 @@ Good places to start:
 - Lyrics provider integrations through LRCLIB, Genius, Lyrica, JioSaavn-style APIs
 - Cover art search and local media tooling
 - Download queue and audio downloader flows
+- Romanized lyric transliteration for Tamil, Telugu, Kannada, and Malayalam scripts
 - **Desktop bridge** — *temporarily disabled*; remote control the app from a desktop/web client over WiFi, with automatic phone-to-desktop playback handoff, heartbeat health monitoring, and per-song cover art serving
 - Open-source issue templates, PR template, CI checks, and contributor docs
 
@@ -247,6 +248,7 @@ Read [SECURITY.md](./SECURITY.md) for responsible reporting and secret-handling 
 - [CONTRIBUTING.md](./CONTRIBUTING.md): contributor workflow
 - [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md): community standards
 - [SECURITY.md](./SECURITY.md): security policy
+- [docs/transliteration.md](./docs/transliteration.md): supported transliteration scripts and contributor notes
 - [README_DETAILED.md](./README_DETAILED.md): architecture notes and historical feature details
 
 ## License

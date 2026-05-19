@@ -1,27 +1,38 @@
-// @ts-ignore
-const SanscriptLib = require('@indic-transliteration/sanscript');
-const Sanscript = SanscriptLib.default || SanscriptLib;
+import Sanscript from '@indic-transliteration/sanscript';
 import { LyricLine } from '../types/song';
 
-// ============================================================================
-// THE VIBE LAYER: COLLOQUIAL MAPPINGS
-// ============================================================================
-// "Project Phonetic" Dictionary
-// Maps formal/robotic sounds to natural spoken Tamil (Tanglish)
-const COLLOQUIAL_MAP: Record<string, string> = {
-  // Suffixes (Morphology)
-  'girathu': 'uthu',     // e.g. varugirathu -> varuthu
-  'kirathu': 'kuthu',    // e.g. kerkirathu -> kerkuthu
-  'kiren': 'ren',        // e.g. solkiren -> solren
+export type IndicTransliterationScript = 'tamil' | 'telugu' | 'malayalam' | 'kannada';
+
+interface SupportedScript {
+  id: IndicTransliterationScript;
+  label: string;
+  start: number;
+  end: number;
+}
+
+export const SUPPORTED_TRANSLITERATION_SCRIPTS: SupportedScript[] = [
+  { id: 'tamil', label: 'Tamil', start: 0x0B80, end: 0x0BFF },
+  { id: 'telugu', label: 'Telugu', start: 0x0C00, end: 0x0C7F },
+  { id: 'kannada', label: 'Kannada', start: 0x0C80, end: 0x0CFF },
+  { id: 'malayalam', label: 'Malayalam', start: 0x0D00, end: 0x0D7F },
+];
+
+// Maps formal Tamil romanization to the more natural Tanglish style used by
+// the existing transliteration flow.
+const TAMIL_COLLOQUIAL_MAP: Record<string, string> = {
+  // Suffixes (morphology)
+  'girathu': 'uthu',
+  'kirathu': 'kuthu',
+  'kiren': 'ren',
   'giren': 'ren',
-  'kirai': 'ra',        // e.g. pogirai -> pora
+  'kirai': 'ra',
   'girai': 'ra',
-  'avargal': 'anga',     // e.g. avargal -> avanga
-  'argal': 'anga',       
-  'vittu': 'tu',         // e.g. vanthuvittu -> vanthutu
-  'kondiruk': 'kittiruk', // continuous tense shortcut
-  
-  // Common Words (Elision)
+  'avargal': 'anga',
+  'argal': 'anga',
+  'vittu': 'tu',
+  'kondiruk': 'kittiruk',
+
+  // Common words (elision)
   'eppadi': 'epdi',
   'ippadi': 'ipdi',
   'appadi': 'apdi',
@@ -29,79 +40,121 @@ const COLLOQUIAL_MAP: Record<string, string> = {
   'ennada': 'enda',
   'kondal': 'konna',
   'vandhal': 'vantha',
-  'sendral': 'pona', // semantic shift or phonological? sendral -> senna/pona. safely: sendra -> senna
-  
-  // Cultural/Vibe Fixes
+  'sendral': 'pona',
+
+  // Cultural/vibe fixes
   'tamizh': 'tamil',
   'thamizh': 'tamil',
-  'nandri': 'nanri', // strict phonetic, user said avoid 'Thanks'
-  'azhagu': 'azhagu', // Keep 'zh' for aesthetic words? Or 'alagu'? 'zh' is usually preferred style in Tanglish.
+  'nandri': 'nanri',
+  'azhagu': 'azhagu',
   'vanakkam': 'vanakkam',
 };
 
+const getScriptForCodePoint = (codePoint: number): IndicTransliterationScript | null => {
+  const script = SUPPORTED_TRANSLITERATION_SCRIPTS.find(
+    item => codePoint >= item.start && codePoint <= item.end
+  );
+
+  return script?.id ?? null;
+};
+
+const normalizeRomanizedText = (text: string): string => text
+  .replace(/t/g, 'th')
+  .replace(/T/g, 't')
+  .replace(/N/g, 'n')
+  .replace(/~/g, 'n')
+  .replace(/\^/g, '')
+  .replace(/[0-9]/g, '')
+  .toLowerCase();
+
+const applyTamilColloquialMap = (text: string): string => {
+  const words = text.split(/\s+/);
+  const processedWords = words.map(word => {
+    const pure = word.replace(/[^\w',.!?-]/g, '');
+
+    if (TAMIL_COLLOQUIAL_MAP[pure]) {
+      return word.replace(pure, TAMIL_COLLOQUIAL_MAP[pure]);
+    }
+
+    for (const [key, val] of Object.entries(TAMIL_COLLOQUIAL_MAP)) {
+      if (pure.endsWith(key)) {
+        return word.replace(new RegExp(`${key}$`), val);
+      }
+    }
+
+    return word;
+  });
+
+  return processedWords.join(' ');
+};
+
 export class TransliterationService {
-    
-    /**
-     * Main pipeline: Tamil Script -> Colloquial Tanglish
-     */
-    static transliterate(lyrics: LyricLine[]): LyricLine[] {
-        return lyrics.map(line => ({
-            ...line,
-            text: this.processLine(line.text)
-        }));
+  static transliterate(
+    lyrics: LyricLine[],
+    script?: IndicTransliterationScript
+  ): LyricLine[] {
+    return lyrics.map(line => ({
+      ...line,
+      text: this.processLine(line.text, script),
+    }));
+  }
+
+  private static processLine(
+    text: string,
+    preferredScript?: IndicTransliterationScript
+  ): string {
+    if (!text.trim()) return text;
+
+    if (preferredScript) {
+      return this.transliterateSegment(text, preferredScript);
     }
 
-    private static processLine(text: string): string {
-        if (!text.trim()) return text;
+    let result = '';
+    let currentScript: IndicTransliterationScript | null = null;
+    let currentSegment = '';
 
-        // Step 1: Base Conversion (Academic)
-        let raw = '';
-        try {
-            // console.log('[Transliteration] Base Input:', text);
-            const academic = Sanscript.t(text, 'tamil', 'itrans_dravidian');
-            // console.log('[Transliteration] Base Output:', academic);
-            
-            raw = academic;
-        } catch (err) {
-            console.error('[Transliteration] Error:', err);
-            // Fallback: If Sanscript fails, return original text
-            return text; 
-        }
+    for (const char of text) {
+      const codePoint = char.codePointAt(0);
+      const script = codePoint === undefined ? null : getScriptForCodePoint(codePoint);
 
-        // Step 2: Normalization (De-Formalize)
-        // 1. Phonetical Mapping (ITRANS -> Readable English)
-        raw = raw.replace(/t/g, 'th'); 
-        raw = raw.replace(/T/g, 't'); 
-        raw = raw.replace(/N/g, 'n');
-        
-        // Handle ITRANS artifacts
-        raw = raw.replace(/~/g, 'n'); // ~n -> n (ஞ)
-        raw = raw.replace(/\^/g, ''); // formatting artifacts
-        raw = raw.replace(/[0-9]/g, ''); 
-        
-        // 2. Lowercase 
-        raw = raw.toLowerCase();
+      if (script !== currentScript) {
+        result += this.flushSegment(currentSegment, currentScript);
+        currentSegment = '';
+        currentScript = script;
+      }
 
-        // Step 3: The "Vibe" Layer (Colloquial Replacement)
-        const words = raw.split(/\s+/);
-        const processedWords = words.map(w => {
-            // Clean punctuation
-            const pure = w.replace(/[^\w',.!?-]/g, ''); 
-            // Check dictionary
-            if (COLLOQUIAL_MAP[pure]) {
-                return w.replace(pure, COLLOQUIAL_MAP[pure]);
-            }
-            
-            // Apply suffix rules via regex on the word
-            for (const [key, val] of Object.entries(COLLOQUIAL_MAP)) {
-                if (pure.endsWith(key)) {
-                    return w.replace(new RegExp(`${key}$`), val);
-                }
-            }
-            
-            return w;
-        });
-
-        return processedWords.join(' ');
+      currentSegment += char;
     }
+
+    result += this.flushSegment(currentSegment, currentScript);
+
+    return result;
+  }
+
+  private static flushSegment(
+    segment: string,
+    script: IndicTransliterationScript | null
+  ): string {
+    if (!segment) return '';
+    if (!script) return segment;
+
+    return this.transliterateSegment(segment, script);
+  }
+
+  private static transliterateSegment(
+    text: string,
+    script: IndicTransliterationScript
+  ): string {
+    try {
+      const academic = Sanscript.t(text, script, 'itrans_dravidian');
+      const normalized = normalizeRomanizedText(academic);
+
+      return script === 'tamil'
+        ? applyTamilColloquialMap(normalized)
+        : normalized;
+    } catch (err) {
+      console.error('[Transliteration] Error:', err);
+      return text;
+    }
+  }
 }
