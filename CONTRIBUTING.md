@@ -131,6 +131,14 @@ npm run typecheck
 npm run test:ci
 ```
 
+For focused alignment checks, you can also run the documented smoke test:
+
+```bash
+node scripts/test_real_alignment.js
+```
+
+See [Smoke Test Guide](docs/smoke-tests.md) for expected output and troubleshooting.
+
 6. Open PR using the template, fill every section, and put `Closes #<issue-number>` in the Related Issue field
 7. Wait for a maintainer review — do not merge your own PR
 
@@ -172,6 +180,7 @@ Recommended labels:
 ## Additional Resources
 
 - [Issue Triage Guide](docs/issue-triage.md)
+- [Smoke Test Guide](docs/smoke-tests.md)
 
 ## Need Help?
 

@@ -189,6 +189,9 @@ npm run typecheck
 npm test
 ```
 
+For quick alignment validation without starting the app, see
+[Smoke Test Guide](./docs/smoke-tests.md).
+
 ## Pull Request Checks
 
 Every pull request to `main` runs GitHub Actions from `.github/workflows/ci.yml`.
@@ -247,6 +250,7 @@ Read [SECURITY.md](./SECURITY.md) for responsible reporting and secret-handling 
 - [CONTRIBUTING.md](./CONTRIBUTING.md): contributor workflow
 - [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md): community standards
 - [SECURITY.md](./SECURITY.md): security policy
+- [Smoke Test Guide](./docs/smoke-tests.md): quick script checks for alignment behavior
 - [README_DETAILED.md](./README_DETAILED.md): architecture notes and historical feature details
 
 ## License
