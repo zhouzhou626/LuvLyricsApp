@@ -5,6 +5,7 @@ jest.mock('../services/LyricaService', () => ({
 }));
 
 import { lyricaService } from '../services/LyricaService';
+import { ProviderFetchError } from './networkResilience';
 import { getLyricsFriendlyError, MultiSourceLyricsService } from './MultiSourceLyricsService';
 
 const mockFetchLyrics = jest.mocked(lyricaService.fetchLyrics);
@@ -31,6 +32,20 @@ describe('getLyricsFriendlyError', () => {
 
   it('returns rate limit message for 429 errors', () => {
     expect(getLyricsFriendlyError(new Error('429 rate limit exceeded')))
+      .toBe('Too many requests. Please wait a moment and try again.');
+  });
+
+  it('returns rate limit message for normalized provider errors', () => {
+    const error = new ProviderFetchError('Provider failed with HTTP 429', {
+      kind: 'rate_limit',
+      provider: 'Provider',
+      status: 429,
+      statusText: 'Too Many Requests',
+      transient: true,
+      attempt: 2,
+    });
+
+    expect(getLyricsFriendlyError(error))
       .toBe('Too many requests. Please wait a moment and try again.');
   });
 

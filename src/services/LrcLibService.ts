@@ -5,6 +5,11 @@
 
 import { LyricLine } from '../types/song';
 import { parseTimestampedLyrics, hasValidTimestamps } from '../utils/timestampParser';
+import {
+  fetchWithResilience,
+  getProviderFetchErrorSummary,
+  ProviderFetchError,
+} from './networkResilience';
 
 
 const BASE_URL = 'https://lrclib.net/api';
@@ -39,28 +44,28 @@ export const LrcLibService = {
       const searchUrl = `${BASE_URL}${queryPath}`;
       console.log('[LrcLibService] Searching LRCLIB:', searchUrl);
       
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
-      
-      const response = await fetch(searchUrl, {
-        signal: controller.signal,
+      const response = await fetchWithResilience(searchUrl, {
         method: 'GET',
         headers: {
           'User-Agent': 'LuvLyrics/1.0 (Mobile; Android)',
           'Accept': 'application/json',
         }
+      }, {
+        provider: 'LRCLIB',
+        operation: 'search',
+        timeoutMs: 10000,
+        retries: 1,
       });
-      clearTimeout(timeoutId);
       
       if (!response.ok) {
         throw new Error(`LRCLIB Search failed: ${response.status} ${response.statusText}`);
       }
       return await response.json();
-    } catch (error: any) {
-      if (error.name === 'AbortError') {
+    } catch (error: unknown) {
+      if (error instanceof ProviderFetchError && error.kind === 'timeout') {
          console.warn('[LrcLibService] Search timed out');
       } else {
-         console.error('[LrcLibService] Search error:', error);
+         console.error('[LrcLibService] Search error:', getProviderFetchErrorSummary(error));
       }
       return [];
     }
@@ -83,29 +88,29 @@ export const LrcLibService = {
       
       console.log('[LrcLibService] Getting lyrics from:', url);
       
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
-      
-      const response = await fetch(url, {
-        signal: controller.signal,
+      const response = await fetchWithResilience(url, {
         method: 'GET',
         headers: {
           'User-Agent': 'LuvLyrics/1.0 (Mobile; Android)',
           'Accept': 'application/json',
         }
+      }, {
+        provider: 'LRCLIB',
+        operation: 'get lyrics',
+        timeoutMs: 10000,
+        retries: 1,
       });
-      clearTimeout(timeoutId);
       
       if (!response.ok) {
         if (response.status === 404) return null;
         throw new Error(`LRCLIB Get failed: ${response.status} ${response.statusText}`);
       }
       return await response.json();
-    } catch (error: any) {
-      if (error.name === 'AbortError') {
+    } catch (error: unknown) {
+      if (error instanceof ProviderFetchError && error.kind === 'timeout') {
          console.warn('[LrcLibService] GetLyrics timed out');
       } else {
-         console.error('[LrcLibService] GetLyrics error:', error);
+         console.error('[LrcLibService] GetLyrics error:', getProviderFetchErrorSummary(error));
       }
       return null;
     }

@@ -1,4 +1,5 @@
 import { UnifiedSong } from '../types/song';
+import { fetchWithResilience, getProviderFetchErrorSummary } from './networkResilience';
 
 // Fake browser headers to bypass Cloudflare Bot Protection
 const BROWSER_HEADERS = {
@@ -23,16 +24,19 @@ async function searchGaana(query: string): Promise<UnifiedSong[]> {
     console.log(`[Gaana] Searching (Fallback): ${query}`);
     const searchUrl = `${GAANA_API}/search/songs?query=${encodeURIComponent(query)}&limit=20`;
 
-    const timeoutPromise = new Promise<any>((_, reject) => 
-        setTimeout(() => reject(new Error('TIMEOUT')), 25000)
+    const response = await fetchWithResilience(
+      searchUrl,
+      {
+        headers: BROWSER_HEADERS,
+      },
+      {
+        provider: 'Gaana',
+        operation: 'search',
+        timeoutMs: 25000,
+        retries: 1,
+        baseDelayMs: 500,
+      }
     );
-
-    const response = await Promise.race([
-        fetch(searchUrl, {
-            headers: BROWSER_HEADERS,
-        }),
-        timeoutPromise
-    ]) as Response;
 
     if (!response.ok) return [];
 
@@ -63,8 +67,8 @@ async function searchGaana(query: string): Promise<UnifiedSong[]> {
       };
     }).filter((s: UnifiedSong) => s.downloadUrl);
 
-  } catch (error: any) {
-    console.warn(`[Gaana] Search failed: ${error.message}`);
+  } catch (error: unknown) {
+    console.warn(`[Gaana] Search failed: ${getProviderFetchErrorSummary(error)}`);
     return [];
   }
 }
@@ -79,16 +83,19 @@ async function searchSaavn(query: string): Promise<UnifiedSong[]> {
     console.log(`[Saavn] Searching: ${query}`);
     const searchUrl = `${SAAVN_API}/search/songs?query=${encodeURIComponent(query)}&limit=20`;
 
-    const timeoutPromise = new Promise<any>((_, reject) => 
-        setTimeout(() => reject(new Error('TIMEOUT')), 25000)
+    const response = await fetchWithResilience(
+      searchUrl,
+      {
+        headers: BROWSER_HEADERS,
+      },
+      {
+        provider: 'Saavn',
+        operation: 'search',
+        timeoutMs: 25000,
+        retries: 1,
+        baseDelayMs: 500,
+      }
     );
-
-    const response = await Promise.race([
-        fetch(searchUrl, {
-            headers: BROWSER_HEADERS,
-        }),
-        timeoutPromise
-    ]) as Response;
 
     if (!response.ok) {
         console.warn(`[Saavn] API Error: ${response.status}`);
@@ -135,8 +142,8 @@ async function searchSaavn(query: string): Promise<UnifiedSong[]> {
       };
     }).filter((s: UnifiedSong) => s.downloadUrl);
 
-  } catch (error: any) {
-    console.warn(`[Saavn] Search failed: ${error.message}`);
+  } catch (error: unknown) {
+    console.warn(`[Saavn] Search failed: ${getProviderFetchErrorSummary(error)}`);
     return [];
   }
 }
@@ -174,8 +181,8 @@ export async function searchMusic(query: string, artistName?: string, onProgress
           return (b.playCount || 0) - (a.playCount || 0);
       });
 
-  } catch (error: any) {
-      if (error.message === 'TIMEOUT' || error.name === 'AbortError' || error.message?.includes('Network request failed')) {
+  } catch (error: unknown) {
+      if (error instanceof Error && (error.message === 'TIMEOUT' || error.name === 'AbortError' || error.message?.includes('Network request failed'))) {
           console.warn(`[SearchEngine] Network timeout/error for "${query}".`);
       } else {
           console.error(`[SearchEngine] ⚠️ Search Failed:`, error);
@@ -190,7 +197,16 @@ export async function searchMusic(query: string, artistName?: string, onProgress
 export async function getRecommendations(songId: string): Promise<UnifiedSong[]> {
   try {
     const url = `${SAAVN_API}/songs/${songId}/suggestions?limit=15`;
-    const response = await fetch(url, { headers: BROWSER_HEADERS });
+    const response = await fetchWithResilience(
+      url,
+      { headers: BROWSER_HEADERS },
+      {
+        provider: 'Saavn',
+        operation: 'recommendations',
+        timeoutMs: 10000,
+        retries: 1,
+      }
+    );
     if (!response.ok) return [];
 
     const json = await response.json();
@@ -231,8 +247,8 @@ export async function getRecommendations(songId: string): Promise<UnifiedSong[]>
       };
     }).filter((s: UnifiedSong) => s.downloadUrl);
 
-  } catch (error) {
-    console.warn(`[SaavnRecs] Failed:`, error);
+  } catch (error: unknown) {
+    console.warn(`[SaavnRecs] Failed:`, getProviderFetchErrorSummary(error));
     return [];
   }
 }

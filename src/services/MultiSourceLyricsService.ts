@@ -1,10 +1,26 @@
 import { lyricaService, LyricaResult } from './LyricaService';
+import { ProviderFetchError } from './networkResilience';
 
 /**
  * Maps internal/network errors to user-friendly messages.
  * Keeps console.error for debug, surfaces concise text for UI.
  */
 export function getLyricsFriendlyError(error: unknown): string {
+  if (error instanceof ProviderFetchError) {
+    if (error.kind === 'network') {
+      return 'No internet connection. Check your network and try again.';
+    }
+    if (error.kind === 'timeout') {
+      return 'Lyrics request timed out. Please check connection and try again.';
+    }
+    if (error.kind === 'rate_limit') {
+      return 'Too many requests. Please wait a moment and try again.';
+    }
+    if (error.kind === 'server') {
+      return 'Lyrics service is temporarily unavailable. Please retry in a moment.';
+    }
+  }
+
   if (error instanceof Error) {
     const msg = error.message.toLowerCase();
     if (msg.includes('network') || msg.includes('failed to fetch')) {

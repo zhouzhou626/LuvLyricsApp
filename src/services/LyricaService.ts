@@ -4,6 +4,11 @@
  */
 
 import { LyricLine } from '../types/song';
+import {
+  fetchWithResilience,
+  getProviderFetchErrorSummary,
+  ProviderFetchError,
+} from './networkResilience';
 
 const BASE_URL = 'https://test-0k.onrender.com/lyrics';
 
@@ -74,21 +79,24 @@ class LyricaService {
   }
 
   private async executeFetch(url: string, label: string): Promise<LyricaResult | null> {
-    // defined timeout promise
-    const timeoutPromise = new Promise<null>((_, reject) => 
-        setTimeout(() => reject(new Error('TIMEOUT')), 45000)
-    );
-
     try {
-      const response = await Promise.race([
-        fetch(url, {
-            headers: {
+      const response = await fetchWithResilience(
+        url,
+        {
+          headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
             'Accept': 'application/json',
-            },
-        }),
-        timeoutPromise
-      ]) as Response;
+          },
+        },
+        {
+          provider: 'Lyrica',
+          operation: label,
+          timeoutMs: 45000,
+          retries: 1,
+          baseDelayMs: 500,
+          maxDelayMs: 2000,
+        }
+      );
 
       if (!response.ok) {
         let errorText = '';
@@ -181,13 +189,13 @@ class LyricaService {
         }
       }
       return null;
-    } catch (err: any) {
-      if (err.message === 'TIMEOUT' || err.name === 'AbortError') {
+    } catch (err: unknown) {
+      if (err instanceof ProviderFetchError && err.kind === 'timeout') {
          console.warn(`[Lyrica] ${label} timed out safely (45s limit).`);
          throw new Error('Lyrics request timed out');
       }
 
-      console.log(`[Lyrica] ${label} failed:`, err.message || 'Unknown Network Error');
+      console.log(`[Lyrica] ${label} failed:`, getProviderFetchErrorSummary(err));
       throw err instanceof Error ? err : new Error('Lyrics request failed');
     }
   }

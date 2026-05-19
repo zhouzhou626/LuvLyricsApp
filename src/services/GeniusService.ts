@@ -4,6 +4,11 @@
  */
 
 import { LyricLine } from '../types/song';
+import {
+  fetchWithResilience,
+  getProviderFetchErrorSummary,
+  ProviderFetchError,
+} from './networkResilience';
 
 const GENIUS_API_URL = 'https://api.genius.com';
 const ACCESS_TOKEN = 'rKvOqiyrZIcfa6i3E6z2Q2LMSr79s89XOYzJJkiQ5OOsncR23Uf6ZoUhW_nh6sJR'; // Provided by user
@@ -23,18 +28,20 @@ export const GeniusService = {
    */
   searchGenius: async (query: string): Promise<GeniusTrack[]> => {
     try {
-      const timeoutPromise = new Promise<any>((_, reject) => 
-        setTimeout(() => reject(new Error('TIMEOUT')), 10000)
-      );
-
-      const response = await Promise.race([
-        fetch(`${GENIUS_API_URL}/search?q=${encodeURIComponent(query)}`, {
-            headers: {
+      const response = await fetchWithResilience(
+        `${GENIUS_API_URL}/search?q=${encodeURIComponent(query)}`,
+        {
+          headers: {
             'Authorization': `Bearer ${ACCESS_TOKEN}`
-            }
-        }),
-        timeoutPromise
-      ]) as Response;
+          }
+        },
+        {
+          provider: 'Genius',
+          operation: 'search',
+          timeoutMs: 10000,
+          retries: 1,
+        }
+      );
 
       if (!response.ok) {
         console.warn(`[GeniusService] Search failed: ${response.status}`);
@@ -54,11 +61,11 @@ export const GeniusService = {
         plainLyrics: '' // To be filled by scraping
       }));
 
-    } catch (error: any) {
-      if (error.message === 'TIMEOUT') {
+    } catch (error: unknown) {
+      if (error instanceof ProviderFetchError && error.kind === 'timeout') {
           console.warn('[GeniusService] Search timed out');
       } else {
-          console.error('[GeniusService] Search error:', error);
+          console.error('[GeniusService] Search error:', getProviderFetchErrorSummary(error));
       }
       return [];
     }
@@ -70,14 +77,16 @@ export const GeniusService = {
    */
   scrapeGeniusLyrics: async (url: string): Promise<string | null> => {
     try {
-      const timeoutPromise = new Promise<any>((_, reject) => 
-        setTimeout(() => reject(new Error('TIMEOUT')), 15000)
+      const response = await fetchWithResilience(
+        url,
+        undefined,
+        {
+          provider: 'Genius',
+          operation: 'scrape lyrics',
+          timeoutMs: 15000,
+          retries: 1,
+        }
       );
-
-      const response = await Promise.race([
-        fetch(url),
-        timeoutPromise
-      ]) as Response;
 
       if (!response.ok) {
         // Handle native crash risk by just throwing error which is caught below
@@ -155,8 +164,8 @@ export const GeniusService = {
 
       return finalLyrics;
 
-    } catch (error) {
-      console.error('[GeniusService] Scrape error:', error);
+    } catch (error: unknown) {
+      console.error('[GeniusService] Scrape error:', getProviderFetchErrorSummary(error));
       return null;
     }
   },

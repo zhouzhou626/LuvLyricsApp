@@ -4,6 +4,11 @@
  */
 
 import { LyricLine } from '../types/song';
+import {
+  fetchWithResilience,
+  getProviderFetchErrorSummary,
+  ProviderFetchError,
+} from './networkResilience';
 
 const BASE_URL = 'https://saavn.sumit.co';
 
@@ -66,20 +71,22 @@ export const JioSaavnLyricsService = {
       
       console.log('[JioSaavn] Search URL:', searchUrl);
       
-      const timeoutPromise = new Promise<any>((_, reject) => 
-        setTimeout(() => reject(new Error('TIMEOUT')), 10000)
-      );
-      
-      const searchResponse = await Promise.race([
-        fetch(searchUrl, {
-            method: 'GET',
-            headers: {
+      const searchResponse = await fetchWithResilience(
+        searchUrl,
+        {
+          method: 'GET',
+          headers: {
             'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)',
             'Accept': 'application/json',
-            }
-        }),
-        timeoutPromise
-      ]) as Response;
+          }
+        },
+        {
+          provider: 'JioSaavn',
+          operation: 'search',
+          timeoutMs: 10000,
+          retries: 1,
+        }
+      );
       
       if (!searchResponse.ok) {
         console.error('[JioSaavn] Search failed:', searchResponse.status, searchResponse.statusText);
@@ -131,11 +138,11 @@ export const JioSaavnLyricsService = {
         }
       };
       
-    } catch (error: any) {
-      if (error.message === 'TIMEOUT' || error.name === 'AbortError') {
+    } catch (error: unknown) {
+      if (error instanceof ProviderFetchError && error.kind === 'timeout') {
           console.warn('[JioSaavn] Search timed out');
       } else {
-          console.error('[JioSaavn] Error:', error);
+          console.error('[JioSaavn] Error:', getProviderFetchErrorSummary(error));
       }
       return null;
     }
@@ -157,20 +164,22 @@ export const JioSaavnLyricsService = {
         const url = `${BASE_URL}${endpoint}`;
         console.log(`[JioSaavn] Trying endpoint: ${url}`);
         
-        const timeoutPromiseEndpoint = new Promise<any>((_, reject) => 
-            setTimeout(() => reject(new Error('TIMEOUT')), 8000)
+        const response = await fetchWithResilience(
+          url,
+          {
+            method: 'GET',
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)',
+              'Accept': 'application/json',
+            }
+          },
+          {
+            provider: 'JioSaavn',
+            operation: `lyrics ${endpoint}`,
+            timeoutMs: 8000,
+            retries: 1,
+          }
         );
-        
-        const response = await Promise.race([
-            fetch(url, {
-                method: 'GET',
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)',
-                    'Accept': 'application/json',
-                }
-            }),
-            timeoutPromiseEndpoint
-        ]) as Response;
         
         if (!response.ok) {
           console.log(`[JioSaavn] ${endpoint} returned ${response.status}`);
@@ -202,11 +211,11 @@ export const JioSaavnLyricsService = {
           return data;
         }
         
-      } catch (error: any) {
-        if (error.name === 'AbortError') {
+      } catch (error: unknown) {
+        if (error instanceof ProviderFetchError && error.kind === 'timeout') {
              console.warn(`[JioSaavn] ${endpoint} timed out`);
         } else {
-             console.log(`[JioSaavn] ${endpoint} error:`, error);
+             console.log(`[JioSaavn] ${endpoint} error:`, getProviderFetchErrorSummary(error));
         }
         continue;
       }
