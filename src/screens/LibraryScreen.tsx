@@ -291,6 +291,17 @@ const LibraryScreen: React.FC<Props> = ({ navigation }) => {
     setShowBottomSheet(true);
   }, []);
 
+  const handleOpenLyricsWebSearch = useCallback(() => {
+    if (!selectedSongForArt) return;
+
+    setShowBottomSheet(false);
+    navigation.navigate('LyricsWebView', {
+      songId: selectedSongForArt.id,
+      title: selectedSongForArt.title,
+      artist: selectedSongForArt.artist,
+    });
+  }, [navigation, selectedSongForArt]);
+
   const handleAddPress = () => navigation.navigate('AddEditLyrics', {});
 
   // Memoized header — prevents recreation on every parent render
@@ -604,6 +615,10 @@ const LibraryScreen: React.FC<Props> = ({ navigation }) => {
             <Pressable style={styles.bottomSheetOption} onPress={() => { setShowBottomSheet(false); setTimeout(() => setShowVersionSearchModal(true), 300); }}>
               <Ionicons name="language-outline" size={24} color={Colors.primary} />
               <Text style={styles.bottomSheetOptionText}>Change Language / Version</Text>
+            </Pressable>
+            <Pressable style={styles.bottomSheetOption} onPress={handleOpenLyricsWebSearch}>
+              <Ionicons name="document-text-outline" size={24} color={Colors.primary} />
+              <Text style={styles.bottomSheetOptionText}>Find Lyrics Online</Text>
             </Pressable>
             <Pressable style={styles.bottomSheetOption} onPress={pickImage}><Ionicons name="image-outline" size={24} color={Colors.primary} /><Text style={styles.bottomSheetOptionText}>Choose from Gallery</Text></Pressable>
             <Pressable style={styles.bottomSheetOption} onPress={() => { setShowBottomSheet(false); setShowCoverSearch(true); }}><Ionicons name="globe-outline" size={24} color={Colors.primary} /><Text style={styles.bottomSheetOptionText}>Search Web</Text></Pressable>

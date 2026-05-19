@@ -7,3 +7,4 @@ export { default as SearchScreen } from './SearchScreen';
 export { default as SettingsScreen } from './SettingsScreen';
 export { default as NowPlayingScreen } from './NowPlayingScreen';
 export { default as AddEditLyricsScreen } from './AddEditLyricsScreen';
+export { default as LyricsWebViewScreen } from './LyricsWebViewScreen';

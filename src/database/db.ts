@@ -159,12 +159,23 @@ const initializeTables = async (database: SQLite.SQLiteDatabase): Promise<void> 
       FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
       FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS webview_lyrics_cache (
+      song_id TEXT PRIMARY KEY,
+      song_title TEXT NOT NULL,
+      song_artist TEXT,
+      source_url TEXT NOT NULL,
+      lyrics_text TEXT NOT NULL,
+      cached_at TEXT NOT NULL,
+      FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
+    );
     
     CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title);
     CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist);
     CREATE INDEX IF NOT EXISTS idx_lyrics_song_id ON lyrics(song_id);
     CREATE INDEX IF NOT EXISTS idx_lyrics_timestamp ON lyrics(timestamp);
     CREATE INDEX IF NOT EXISTS idx_playlist_songs_playlist ON playlist_songs(playlist_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_webview_lyrics_cache_cached_at ON webview_lyrics_cache(cached_at);
 
     -- Seed default playlist
     INSERT OR IGNORE INTO playlists (id, name, description, is_default, sort_order, date_created, date_modified)

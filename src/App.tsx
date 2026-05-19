@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootNavigator } from './navigation';
 import { initDatabase } from './database/db';
+import { deleteExpiredWebViewLyricsCache } from './database/webviewLyricsCacheQueries';
 import { useSongsStore } from './store/songsStore';
 import { usePlayerStore } from './store/playerStore';
 import { Colors } from './constants/colors';
@@ -45,6 +46,7 @@ const App: React.FC = () => {
 
           // Initialize database
           await initDatabase();
+          await deleteExpiredWebViewLyricsCache();
           
           // Fetch initial songs
           await fetchSongs();

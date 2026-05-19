@@ -18,6 +18,7 @@ import SearchScreen from '../screens/SearchScreen';
 import PlaylistDetailScreen from '../screens/PlaylistDetailScreen';
 import { AudioDownloaderScreen } from '../screens/AudioDownloaderScreen';
 import { YoutubeBrowserScreen } from '../screens/YoutubeBrowserScreen';
+import { LyricsWebViewScreen } from '../screens/LyricsWebViewScreen';
 import { MiniPlayer } from '../components/MiniPlayer';
 import { BackgroundDownloader } from '../components/BackgroundDownloader';
 import { CreatePlaylistModal } from '../components/CreatePlaylistModal';
@@ -60,6 +61,14 @@ export const RootNavigator: React.FC = () => {
           <Stack.Screen
             name="Search"
             component={SearchScreen}
+          />
+          <Stack.Screen
+            name="LyricsWebView"
+            component={LyricsWebViewScreen}
+            options={{
+              presentation: 'fullScreenModal',
+              animation: 'slide_from_bottom',
+            }}
           />
           <Stack.Screen
             name="CreatePlaylist"

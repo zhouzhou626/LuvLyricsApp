@@ -12,6 +12,11 @@ export type RootStackParamList = {
   NowPlaying: { songId: string };
   AddEditLyrics: { songId?: string }; // undefined = add new, string = edit existing
   Search: undefined;
+  LyricsWebView: {
+    songId: string;
+    title: string;
+    artist?: string;
+  };
   AudioDownloader: {
     fromBrowser?: boolean;
     videoTitle?: string;
