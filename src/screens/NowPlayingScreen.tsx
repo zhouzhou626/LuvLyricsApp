@@ -22,6 +22,7 @@ import { CoverArtSearchScreen } from './CoverArtSearchScreen'; // Import the new
 import { useSettingsStore } from '../store/settingsStore';
 import { RotatingVinyl } from '../components/VinylRecord';
 import SynchronizedLyrics, { SynchronizedLyricsRef } from '../components/SynchronizedLyrics';
+import { IslandVisualizer } from '../components/IslandVisualizer';
 const { Gesture, GestureDetector } = GestureHandler;
 const { width } = Dimensions.get('window');
 
@@ -46,6 +47,7 @@ const NowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   const setAutoHideControls = useSettingsStore(state => state.setAutoHideControls);
   const animateBackground = useSettingsStore(state => state.animateBackground);
   const setAnimateBackground = useSettingsStore(state => state.setAnimateBackground);
+  const visualizerEnabled = useSettingsStore(state => state.visualizerEnabled);
   const { songId } = route.params;
   
   const flatListRef = useRef<SynchronizedLyricsRef>(null);
@@ -441,6 +443,9 @@ const NowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
   const gradientColors = !isDynamicTheme || !currentSong?.coverImageUri
     ? getGradientColors(effectiveGradientId) 
     : ['#000', '#000'];
+  const visualizerColor = gradientColors[0] !== '#000'
+    ? gradientColors[0]
+    : 'rgba(255,255,255,0.95)';
 
   // ... imports moved to top
 
@@ -662,6 +667,15 @@ const NowPlayingScreen: React.FC<Props> = ({ navigation, route }) => {
                              </View>
                         )}
                     </Pressable>
+                    <View style={styles.visualizerSlot}>
+                      <IslandVisualizer
+                        isPlaying={storePlaying}
+                        barCount={20}
+                        color={visualizerColor}
+                        mode={visualizerEnabled ? 'bars' : 'off'}
+                        trackKey={currentSong?.id}
+                      />
+                    </View>
                 </View>
              }
           />
@@ -830,7 +844,7 @@ const styles = StyleSheet.create({
     paddingBottom: 250, // Adjusted for Bottom Controls
   },
   topSpacer: {
-    height: 300, // Allocate space for cover art
+    height: 350, // Allocate space for cover art and visualizer
     justifyContent: 'center', // Center vertically within the spacer if needed
     alignItems: 'center',
     marginBottom: 20,
@@ -842,6 +856,12 @@ const styles = StyleSheet.create({
     width: 250,
     height: 250,
     borderRadius: 12,
+  },
+  visualizerSlot: {
+    minHeight: 40,
+    marginTop: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   lyricLine: {
     paddingVertical: 10,

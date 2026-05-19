@@ -530,6 +530,12 @@ const SettingsScreen: React.FC<Props> = () => {
               value={settings.playInMiniPlayerOnly}
               onToggle={settings.setPlayInMiniPlayerOnly}
             />
+            <SettingsRowSwitch
+              icon="pulse-outline"
+              label="Now Playing Visualizer"
+              value={settings.visualizerEnabled}
+              onToggle={settings.setVisualizerEnabled}
+            />
             {/* Mini Player Style - Only show choice if Classic Navbar is selected */}
             {settings.navBarStyle === 'classic' && (
                 <SettingsRow

@@ -11,6 +11,7 @@ export * from './SongCard';
 export * from './QualitySelector';
 export * from './PlaylistItem';
 export * from './InstrumentalWaveform';
+export * from './IslandVisualizer';
 export * from './CreatePlaylistModal';
 export * from './AddToPlaylistModal';
 export * from './PlaylistSelectionModal';
