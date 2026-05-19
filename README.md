@@ -27,6 +27,7 @@ Good places to start:
 - Pick issues labeled `good first issue` or `help wanted`
 - Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a PR
 - Follow [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
+- Use the private reporting route in [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) for conduct concerns
 - Report sensitive issues through [SECURITY.md](./SECURITY.md)
 
 ## Tech Stack
@@ -245,7 +246,7 @@ Read [SECURITY.md](./SECURITY.md) for responsible reporting and secret-handling 
 ## Documentation
 
 - [CONTRIBUTING.md](./CONTRIBUTING.md): contributor workflow
-- [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md): community standards
+- [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md): community standards and conduct reporting
 - [SECURITY.md](./SECURITY.md): security policy
 - [README_DETAILED.md](./README_DETAILED.md): architecture notes and historical feature details
 

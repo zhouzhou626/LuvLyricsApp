@@ -65,6 +65,37 @@ All complaints will be reviewed and investigated promptly and fairly.
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.
 
+## Reporting and Escalation
+
+Use a private channel for Code of Conduct reports. Do not include personal,
+sensitive, or harassment details in a public issue.
+
+Preferred reporting route:
+
+1. Open a private security advisory from the repository Security tab.
+2. Include a concise summary, links or screenshots if safe to share, and any
+   immediate safety or moderation concern.
+3. State whether anyone named in the report should not be involved in reviewing
+   it.
+
+Expected response:
+
+- Maintainers should aim to acknowledge Code of Conduct reports within
+  7 calendar days.
+- Reports should be handled with privacy, care, and the minimum necessary
+  disclosure.
+- If more information is needed, maintainers should ask for it privately.
+
+Escalation path:
+
+- If the preferred route feels unsafe because the report involves someone who
+  may receive private security reports, do not share details there.
+- Instead, open a minimal public issue asking for an alternate private contact
+  for a Code of Conduct matter, without naming people or describing the incident.
+- If there is no acknowledgement within 7 calendar days, follow up through the
+  same private report or request an alternate private contact in a minimal
+  public issue.
+
 ## Enforcement Guidelines
 
 Community leaders will follow these Community Impact Guidelines in determining

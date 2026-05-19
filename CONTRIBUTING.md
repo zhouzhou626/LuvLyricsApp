@@ -8,6 +8,10 @@ This guide helps you set up quickly and submit high-quality pull requests.
 By participating, you agree to follow our Code of Conduct:
 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
 
+If you need to report a Code of Conduct concern, use the private reporting and
+escalation instructions in [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md). Do not
+post sensitive incident details in public issues.
+
 ## Ways to Contribute
 
 - Report bugs
